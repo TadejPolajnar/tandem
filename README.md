@@ -1,57 +1,72 @@
 # Tandem
 
-Tandem is a macOS menu bar app that switches the account the Claude Code CLI is signed in as. You do not sign in again in the browser, and running CLI sessions keep going. They pick up the new account on their next turn.
+**Switch the account Claude Code is signed in as, from the menu bar.**
 
-Tandem is an unofficial tool. It is not affiliated with or endorsed by Anthropic. It reads and writes the files and Keychain entry that Claude Code uses, and it calls endpoints that are not documented. Any Claude Code release can change them. Read the terms of service for your Claude plan before you use it to move between accounts.
+Tandem keeps the sign-ins of several Claude accounts and swaps the one the
+`claude` CLI uses. No browser sign-in each time, and running sessions keep
+going: they pick up the new account on their next turn. Usage for the
+5-hour and weekly windows is one click away, and the icon can warn you
+before an account runs dry.
 
-![Popover with the Work account active and a switch waiting for confirmation](docs/screenshots/popover-confirm.png)
+![Tandem popover](docs/screenshots/popover-default.png)
 
-## Features
+Tandem is unofficial and not affiliated with Anthropic. It reads and writes
+the files and the Keychain entry that Claude Code owns, and it calls
+endpoints that are not documented. Any Claude Code release can change them.
+Check the terms of your Claude plan before you use it to move between
+accounts.
 
-- **Switch without a browser.** Each saved account keeps its tokens in the app's own Keychain items. A switch backs up `~/.claude.json`, writes the Keychain entry, changes only the `oauthAccount` key, reads both back, and rolls back if either does not match.
-- **Running sessions are safe.** Tandem counts running `claude` processes and asks, waits until they go idle, or switches at once. You choose in Settings.
-- **Tokens do not go stale.** The live sign-in is saved back before every switch and on a timer, because Claude Code renews its tokens while you work.
-- **Usage at a glance.** The 5-hour and weekly windows show percent used and reset time. The menu bar can show a quota ring. An alert fires at a threshold you set, and it only suggests a switch.
-- **Add accounts without a terminal.** Tandem runs `claude auth login`, waits for the browser sign-in, then lets you name and color the account.
-- **Sign-ins made outside the app** are detected and offered for saving. Saved sign-ins are checked and marked when they expire.
-- **Integrations.** Status line file at `~/.claude/switcher/active`, a `tandem://use/<account>` URL scheme (off until you allow it in Settings → Shortcuts), Shortcuts actions, a `switcher` command-line tool, global ⌥⇧1…9 shortcuts, and per-terminal config folders.
+## Install
 
-| Menu bar | Popover | Add account | Settings |
-|---|---|---|---|
-| ![Monogram](docs/screenshots/menubar-monogram.png) ![Near limit](docs/screenshots/menubar-near-limit.png) | ![After a switch](docs/screenshots/popover-switched.png) | ![Name the account](docs/screenshots/add-account-name.png) | ![General settings](docs/screenshots/settings-general.png) |
+Build from source. You need Xcode 16 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
-## Requirements
-
-- macOS 14 or later.
-- Claude Code signed in with a Claude subscription. API-key, Bedrock, and Vertex setups are not supported.
-
-## Build
-
-The project is described by `Project.json` in the [XcodeGen](https://github.com/yonaskolb/XcodeGen) format.
-
-```sh
+```bash
+git clone https://github.com/TadejPolajnar/tandem.git
+cd tandem
 brew install xcodegen
 xcodegen generate --spec Project.json
 xcodebuild -project Tandem.xcodeproj -scheme Tandem -configuration Release -destination 'platform=macOS' build
 ```
 
-The project also opens in [Bitrig](https://bitrig.app), where `bitrig build` does the same.
+The app is in `~/Library/Developer/Xcode/DerivedData/Tandem-*/Build/Products/Release/`.
+Copy `Tandem.app` to `/Applications` and open it. It lives in the menu bar
+only. The project also opens in [Bitrig](https://bitrig.app).
+
+Needs macOS 14 or later and Claude Code signed in with a Claude
+subscription. API-key, Bedrock and Vertex setups are not supported.
 
 ## First run
 
-- The first switch asks for Keychain access to the "Claude Code-credentials" item. Click **Always Allow**. Tandem writes that item through the Security framework because the `security` tool truncates lines above 4 KB. A build that is not signed with a stable identity asks again after each rebuild.
-- Tandem does not sign in on its own. Add your current account from the popover first.
+1. Open the popover. Your current sign-in shows as **not saved yet**. Click
+   **Save as account…** and give it a name and a color.
+2. Click **Add account…** to sign in to the next one. Tandem runs
+   `claude auth login`, waits for the browser, then restores the account you
+   had before, or makes the new one active. Your choice.
+3. Click a saved account to switch. The first switch asks for Keychain
+   access to the "Claude Code-credentials" item. Click **Always Allow**.
 
-## How a switch works
+## What you get
 
-1. One switch runs at a time. The menu bar icon dims while a switch waits for idle sessions.
-2. The live Keychain entry and `oauthAccount` are saved back into the active account.
-3. `~/.claude.json` is backed up to `~/Library/Application Support/Tandem/Backups`.
-4. The target tokens replace the `claudeAiOauth` object in the Keychain entry. Other keys in the entry are kept.
-5. `~/.claude.json` is rewritten with only `oauthAccount` changed, through a temporary file and `rename`.
-6. Both are read back. On a mismatch the previous `oauthAccount` and Keychain data are restored.
+- **Switching without a browser.** Each account's tokens live in Tandem's
+  own Keychain items. A switch backs up `~/.claude.json`, writes the
+  Keychain entry, changes only the `oauthAccount` key, reads both back and
+  rolls back if either does not match. Undo is one click.
+- **Running sessions stay safe.** Tandem counts running `claude`
+  processes and asks, waits until they go idle, or switches at once.
+- **Tokens that do not go stale.** Claude Code renews its tokens while you
+  work. Tandem saves the live sign-in back before every switch and on a
+  timer.
+- **Usage at a glance.** Percent used and reset time for both windows, a
+  quota ring in the menu bar if you want one, and an alert at a threshold
+  you set. The alert suggests a switch; it never switches on its own.
+- **Sign-ins made elsewhere** are noticed and offered for saving. Saved
+  sign-ins are checked, and expired ones get a **Sign in again** button.
+- **Automation.** Global ⌥⇧1…9 shortcuts, Shortcuts actions, a
+  `tandem://use/<account>` URL scheme you enable in Settings, a `switcher`
+  command-line tool, a status line file at `~/.claude/switcher/active`, and
+  per-terminal config folders.
 
-## Command-line tool
+## Command line
 
 Settings → Advanced installs `switcher`:
 
@@ -62,13 +77,24 @@ switcher current           show the active account
 switcher env <account>     print an export line for per-terminal mode
 ```
 
-## Known limits
+## Caveats
 
-- Per-terminal mode writes a plain `.credentials.json` into each account's config folder under Application Support. Check that your Claude Code version reads it when `CLAUDE_CONFIG_DIR` is set.
-- `claude auth login` runs as a child process. If your version needs a terminal, run it yourself. The add-account window keeps watching for the new sign-in.
-- Global shortcuts are fixed to Option-Shift plus a digit. Some macOS versions refuse Option-based hotkeys; Settings → Shortcuts reports it.
-- The app is not sandboxed, not notarized, and uses a placeholder bundle identifier. Set your own identifier in `Project.json` before you distribute a build.
+- Per-terminal mode writes a plain `.credentials.json` into each account's
+  config folder under Application Support. Check that your Claude Code
+  version reads it when `CLAUDE_CONFIG_DIR` is set.
+- `claude auth login` runs as a child process. If your version needs a
+  terminal, run it yourself. The add-account window keeps watching for the
+  new sign-in.
+- Some macOS versions refuse Option-based global hotkeys. Settings →
+  Shortcuts tells you when that happens.
+- The app is not sandboxed or notarized, and ships with a placeholder bundle
+  identifier. Set your own in `Project.json` before you distribute a build.
 
-## License
+## Contributing
 
-MIT. See [LICENSE](LICENSE).
+Issues and pull requests are welcome. Keep changes small, follow
+[Conventional Commits](https://www.conventionalcommits.org), and note
+anything you could not test. CI builds every push with XcodeGen and
+`xcodebuild`.
+
+MIT — see [LICENSE](LICENSE).
