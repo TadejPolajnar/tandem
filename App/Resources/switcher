@@ -1,0 +1,58 @@
+#!/bin/bash
+# Tandem command-line tool: switch the Claude Code account from a terminal.
+set -euo pipefail
+
+support="$HOME/Library/Application Support/Tandem"
+profiles="$support/profiles.json"
+active="$HOME/.claude/switcher/active.json"
+
+usage() {
+  cat <<USAGE
+usage: switcher use <account>     switch Claude Code to a saved account
+       switcher list              list saved accounts
+       switcher current           show the active account
+       switcher env <account>     print an export line for per-terminal mode
+USAGE
+}
+
+slug() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//'
+}
+
+cmd="${1:-}"
+case "$cmd" in
+  use)
+    [ -n "${2:-}" ] || { usage; exit 64; }
+    open "tandem://use/$(slug "$2")" || { echo "Tandem is not installed or not running." >&2; exit 1; }
+    ;;
+  list)
+    [ -f "$profiles" ] || { echo "No saved accounts."; exit 0; }
+    python3 -I -c 'import json,sys
+d=json.load(open(sys.argv[1]))
+active=d.get("activeProfileID")
+for p in d.get("profiles",[]):
+  mark="*" if p["id"]==active else " "
+  print(mark, p["label"].ljust(20), p["email"].ljust(32), p["plan"])' "$profiles"
+    ;;
+  current)
+    if [ -f "$active" ]; then
+      python3 -I -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d["label"], "(" + d["email"] + ")")' "$active"
+    else
+      echo "No active saved account."
+    fi
+    ;;
+  env)
+    [ -n "${2:-}" ] || { usage; exit 64; }
+    [ -f "$profiles" ] || { echo "No saved accounts." >&2; exit 1; }
+    python3 -I -c 'import json,sys
+d=json.load(open(sys.argv[1])); name=sys.argv[2].lower(); base=sys.argv[3]
+for p in d.get("profiles",[]):
+  if p["label"].lower()==name or p["id"].lower()==name:
+    print("export CLAUDE_CONFIG_DIR=\x27%s/Configs/%s\x27" % (base, p["id"])); sys.exit(0)
+print("No account named %s." % sys.argv[2], file=sys.stderr); sys.exit(1)' "$profiles" "$2" "$support"
+    ;;
+  *)
+    usage
+    exit 64
+    ;;
+esac
