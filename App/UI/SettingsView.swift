@@ -175,6 +175,7 @@ struct ShortcutsSettingsView: View {
   @Environment(AppModel.self) private var model
 
   var body: some View {
+    @Bindable var settings = model.settings
     Form {
       Section {
         ForEach(model.profiles) { profile in
@@ -197,10 +198,16 @@ struct ShortcutsSettingsView: View {
           Text("macOS refused to register ⌥⇧\(model.unregisteredShortcuts.map(String.init).joined(separator: ", ⌥⇧")). Another app may own the combination.")
         }
       }
-      Section("Other ways to switch") {
+      Section {
+        Toggle(isOn: $settings.allowURLSwitching) {
+          Text("Allow tandem:// links to switch accounts")
+          Text("Any app or web page can open a link, so leave this off unless you use the URL scheme or the switcher command.")
+        }
         LabeledContent("URL scheme", value: "tandem://use/<account>")
         LabeledContent("Shortcuts app", value: "Switch Claude Code account")
         LabeledContent("Command line", value: "switcher use <account>")
+      } header: {
+        Text("Other ways to switch")
       }
     }
     .formStyle(.grouped)

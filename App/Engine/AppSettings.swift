@@ -43,6 +43,7 @@ final class AppSettings {
   var savedUsagePollMinutes: Int { didSet { defaults.set(savedUsagePollMinutes, forKey: "savedUsagePollMinutes") } }
   var liveSaveMinutes: Int { didSet { defaults.set(liveSaveMinutes, forKey: "liveSaveMinutes") } }
   var dismissedLiveEmail: String { didSet { defaults.set(dismissedLiveEmail, forKey: "dismissedLiveEmail") } }
+  var allowURLSwitching: Bool { didSet { defaults.set(allowURLSwitching, forKey: "allowURLSwitching") } }
 
   var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled {
     didSet {
@@ -76,6 +77,7 @@ final class AppSettings {
       "savedUsagePollMinutes": 15,
       "liveSaveMinutes": 5,
       "dismissedLiveEmail": "",
+      "allowURLSwitching": false,
     ])
     menuBarStyle = MenuBarStyle(rawValue: defaults.string(forKey: "menuBarStyle") ?? "") ?? .monogram
     runningSessionsPolicy = RunningSessionsPolicy(rawValue: defaults.string(forKey: "runningSessionsPolicy") ?? "") ?? .ask
@@ -90,5 +92,6 @@ final class AppSettings {
     savedUsagePollMinutes = defaults.integer(forKey: "savedUsagePollMinutes")
     liveSaveMinutes = defaults.integer(forKey: "liveSaveMinutes")
     dismissedLiveEmail = defaults.string(forKey: "dismissedLiveEmail") ?? ""
+    allowURLSwitching = defaults.bool(forKey: "allowURLSwitching")
   }
 }

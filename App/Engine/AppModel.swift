@@ -579,9 +579,14 @@ final class AppModel {
     NSPasteboard.general.setString(terminal.shellCommand(for: profile), forType: .string)
   }
 
-  /// `tandem://use/<account>` switches through the normal running-sessions policy.
+  /// `tandem://use/<account>` switches through the normal running-sessions policy. Any app or web page
+  /// can open a URL, so the scheme stays off until the user turns it on in Settings.
   func handle(url: URL) {
     guard url.scheme == "tandem", url.host == "use" else { return }
+    guard settings.allowURLSwitching else {
+      notice = .error("A tandem:// link tried to switch accounts. Allow links in Settings → Shortcuts to use them.")
+      return
+    }
     let name = url.pathComponents.dropFirst().first ?? ""
     if let profile = profile(named: name) { requestSwitch(to: profile) }
   }

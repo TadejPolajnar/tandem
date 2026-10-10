@@ -14,7 +14,7 @@ Tandem is an unofficial tool. It is not affiliated with or endorsed by Anthropic
 - **Usage at a glance.** The 5-hour and weekly windows show percent used and reset time. The menu bar can show a quota ring. An alert fires at a threshold you set, and it only suggests a switch.
 - **Add accounts without a terminal.** Tandem runs `claude auth login`, waits for the browser sign-in, then lets you name and color the account.
 - **Sign-ins made outside the app** are detected and offered for saving. Saved sign-ins are checked and marked when they expire.
-- **Integrations.** Status line file at `~/.claude/switcher/active`, a `tandem://use/<account>` URL scheme, Shortcuts actions, a `switcher` command-line tool, global ⌥⇧1…9 shortcuts, and per-terminal config folders.
+- **Integrations.** Status line file at `~/.claude/switcher/active`, a `tandem://use/<account>` URL scheme (off until you allow it in Settings → Shortcuts), Shortcuts actions, a `switcher` command-line tool, global ⌥⇧1…9 shortcuts, and per-terminal config folders.
 
 | Menu bar | Popover | Add account | Settings |
 |---|---|---|---|
