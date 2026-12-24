@@ -202,7 +202,12 @@ final class AppModel {
   }
 
   func remove(_ profile: AccountProfile) {
-    vault.remove(for: profile.id)
+    do {
+      try vault.remove(for: profile.id)
+    } catch {
+      notice = .error("\(profile.label) was not removed, because its saved sign-in could not be deleted: \(error.localizedDescription)")
+      return
+    }
     terminal.removeConfigDirectory(for: profile)
     profiles.removeAll { $0.id == profile.id }
     if activeProfileID == profile.id { activeProfileID = nil }

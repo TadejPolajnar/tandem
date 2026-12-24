@@ -47,11 +47,12 @@ final class VaultKeychain: @unchecked Sendable {
     }
   }
 
-  func remove(for profileID: UUID) {
-    lock.withLock {
-      deleteItem(account: profileID.uuidString)
-      guard var shared = try? loadShared(retryRefused: true), shared.removeValue(forKey: profileID.uuidString) != nil else { return }
-      try? write(shared)
+  func remove(for profileID: UUID) throws {
+    try lock.withLock {
+      var shared = try loadShared(retryRefused: true)
+      if shared.removeValue(forKey: profileID.uuidString) != nil { try write(shared) }
+      let status = deleteItem(account: profileID.uuidString)
+      guard status == errSecSuccess || status == errSecItemNotFound else { throw VaultError.status(status) }
     }
   }
 
@@ -101,7 +102,8 @@ final class VaultKeychain: @unchecked Sendable {
     credentials = updated
   }
 
-  private func deleteItem(account: String) {
+  @discardableResult
+  private func deleteItem(account: String) -> OSStatus {
     SecItemDelete(query(account: account) as CFDictionary)
   }
 
