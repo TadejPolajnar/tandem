@@ -35,12 +35,8 @@ struct PopoverView: View {
     }
     .frame(width: 360)
     .background(.regularMaterial)
-    .onAppear {
-      Task {
-        await model.refreshSessions()
-        await model.refreshLiveState()
-      }
-    }
+    .onAppear { model.popoverVisibilityChanged(true) }
+    .onDisappear { model.popoverVisibilityChanged(false) }
   }
 
   private var header: some View {

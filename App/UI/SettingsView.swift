@@ -303,6 +303,9 @@ struct AdvancedSettingsView: View {
       }
     }
     .formStyle(.grouped)
+    .task {
+      if model.compatibility.checkedAt == nil { await model.runCompatibilityCheck() }
+    }
   }
 
   private func installTool() {

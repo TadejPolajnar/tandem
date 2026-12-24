@@ -29,7 +29,7 @@ final class AppModel {
   var liveSignedIn = false
   var runningSessions = 0
   var pendingSwitch: AccountProfile?
-  var queuedSwitch: AccountProfile?
+  var queuedSwitch: AccountProfile? { didSet { updateSessionPolling() } }
   var isSwitching = false
   var notice: PopoverNotice?
   var compatibility = CompatibilityReport()
@@ -41,6 +41,9 @@ final class AppModel {
   @ObservationIgnored private var hotkeys: HotkeyManager?
   @ObservationIgnored private var watcher: ConfigWatcher?
   @ObservationIgnored private var timers: [Timer] = []
+  @ObservationIgnored private var sessionTimer: Timer?
+  @ObservationIgnored private var isPopoverVisible = false
+  @ObservationIgnored private var registeredShortcuts: [Int: UUID]?
   @ObservationIgnored private var alertedWindow: String?
   @ObservationIgnored private var notifiedUnsavedEmail: String?
   @ObservationIgnored private var started = false
@@ -86,42 +89,66 @@ final class AppModel {
     hotkeys = HotkeyManager()
     registerHotkeys()
     watcher = ConfigWatcher(url: store.configURL) { [weak self] in
-      Task { await self?.refreshLiveState() }
+      Task { await self?.configChanged() }
     }
-    schedule(seconds: 15) { await $0.refreshSessions() }
     schedule(seconds: Double(settings.activeUsagePollMinutes * 60)) { await $0.refreshActiveUsage() }
     schedule(seconds: Double(settings.savedUsagePollMinutes * 60)) { await $0.checkSavedSignIns() }
     schedule(seconds: Double(settings.liveSaveMinutes * 60)) { await $0.saveLiveSignInNow() }
     Task {
-      compatibility = await CompatibilityReport.run(store: store)
       await refreshLiveState()
-      await refreshSessions()
-      store.writeStatusLine(profile: liveSignedIn ? activeProfile : nil)
       await refreshActiveUsage()
-      await checkSavedSignIns()
+      await checkSavedSignIns(includingExpired: true)
     }
   }
 
   private func schedule(seconds: TimeInterval, _ action: @escaping (AppModel) async -> Void) {
-    let timer = Timer.scheduledTimer(withTimeInterval: max(seconds, 30), repeats: true) { [weak self] _ in
+    timers.append(repeatingTimer(seconds: max(seconds, 30), action))
+  }
+
+  private func repeatingTimer(seconds: TimeInterval, _ action: @escaping (AppModel) async -> Void) -> Timer {
+    let timer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: true) { [weak self] _ in
       Task { @MainActor in
         guard let self else { return }
         await action(self)
       }
     }
-    timers.append(timer)
+    timer.tolerance = seconds / 10
+    return timer
+  }
+
+  func popoverVisibilityChanged(_ visible: Bool) {
+    isPopoverVisible = visible
+    updateSessionPolling()
+    guard visible else { return }
+    Task {
+      await refreshSessions()
+      await refreshLiveState()
+    }
+  }
+
+  private func updateSessionPolling() {
+    guard isPopoverVisible || queuedSwitch != nil else {
+      sessionTimer?.invalidate()
+      sessionTimer = nil
+      return
+    }
+    guard sessionTimer == nil else { return }
+    sessionTimer = repeatingTimer(seconds: 15) { await $0.refreshSessions() }
   }
 
   func registerHotkeys() {
+    guard let hotkeys else { return }
+    let shortcuts = Dictionary(profiles.compactMap { profile in profile.shortcutDigit.map { ($0, profile.id) } }) { $1 }
+    guard shortcuts != registeredShortcuts else { return }
+    registeredShortcuts = shortcuts
     var handlers: [Int: () -> Void] = [:]
-    for profile in profiles {
-      guard let digit = profile.shortcutDigit else { continue }
+    for (digit, id) in shortcuts {
       handlers[digit] = { [weak self] in
-        guard let self, let current = self.profiles.first(where: { $0.id == profile.id }) else { return }
+        guard let self, let current = self.profile(id: id) else { return }
         self.requestSwitch(to: current)
       }
     }
-    unregisteredShortcuts = hotkeys?.setDigitShortcuts(handlers) ?? []
+    unregisteredShortcuts = hotkeys.setDigitShortcuts(handlers)
   }
 
   // MARK: - Persistence
@@ -136,7 +163,7 @@ final class AppModel {
   }
 
   func update(_ profile: AccountProfile) {
-    guard let index = profiles.firstIndex(where: { $0.id == profile.id }) else { return }
+    guard let index = profiles.firstIndex(where: { $0.id == profile.id }), profiles[index] != profile else { return }
     profiles[index] = profile
     persist()
   }
@@ -238,11 +265,23 @@ final class AppModel {
 
   // MARK: - Live state
 
+  /// Claude Code rewrites its config several times a minute while sessions run, almost never to change the account.
+  private func configChanged() async {
+    let identity = await readIdentity()
+    guard identity != liveIdentity || !liveSignedIn else { return }
+    await refreshLiveState()
+  }
+
+  private func readIdentity() async -> LiveIdentity? {
+    await Task.detached { [store] in store.readIdentity() }.value
+  }
+
   func refreshLiveState() async {
-    let identity = store.readIdentity()
+    let identity = await readIdentity()
     let credential = try? await store.readCredential()
-    liveIdentity = identity
-    liveSignedIn = identity != nil && credential != nil
+    let signedIn = identity != nil && credential != nil
+    if liveIdentity != identity { liveIdentity = identity }
+    if liveSignedIn != signedIn { liveSignedIn = signedIn }
     guard let identity, liveSignedIn else {
       store.writeStatusLine(profile: nil)
       return
@@ -277,7 +316,8 @@ final class AppModel {
   }
 
   func refreshSessions() async {
-    runningSessions = await sessionMonitor.runningSessionPIDs().count
+    let count = await sessionMonitor.runningSessionPIDs().count
+    if runningSessions != count { runningSessions = count }
     if let queued = queuedSwitch, await isIdle() {
       queuedSwitch = nil
       if let current = profile(id: queued.id) { await performSwitch(to: current) }
@@ -369,7 +409,7 @@ final class AppModel {
       defer { isSwitching = false }
       let from = activeProfile
       do {
-        if settings.saveLiveBeforeSwitch, let from, let saved = try? await switcher.saveLiveSignIn(into: from) {
+        if settings.saveLiveBeforeSwitch, let from, let saved = try? await switcher.saveLiveSignIn(into: from, retryRefused: true) {
           update(saved)
         }
         try await switcher.apply(profile, backupCount: settings.backupCount)
@@ -408,7 +448,7 @@ final class AppModel {
 
   func saveLiveSignInNow() async {
     guard let active = activeProfile else { return }
-    if let saved = try? await switcher.saveLiveSignIn(into: active) {
+    if let saved = try? await switcher.saveLiveSignIn(into: active, retryRefused: false) {
       update(saved)
     }
   }
@@ -448,10 +488,16 @@ final class AppModel {
     for profile in profiles { await refreshUsage(for: profile) }
   }
 
-  func checkSavedSignIns() async {
-    for profile in savedProfiles {
-      guard let credential = try? vault.load(for: profile.id) else {
+  func checkSavedSignIns(includingExpired: Bool = false) async {
+    for profile in savedProfiles where includingExpired || !profile.signInExpired {
+      let credential: CredentialPayload
+      do {
+        credential = try await Task.detached { [vault] in try vault.load(for: profile.id, retryRefused: false) }.value
+      } catch VaultError.missing {
         markExpired(profile)
+        continue
+      } catch {
+        NSLog("Saved sign-in not readable for \(profile.label): \(error.localizedDescription)")
         continue
       }
       if credential.isAccessTokenExpired {
@@ -499,10 +545,12 @@ final class AppModel {
     let windowKey = "\(profile.id.uuidString)-\(usage.fiveHourResetsAt?.timeIntervalSince1970 ?? 0)"
     guard alertedWindow != windowKey else { return }
     alertedWindow = windowKey
-    let suggestion = savedProfiles.filter { !$0.signInExpired && $0.usage != nil }.min { ($0.usage?.fiveHourPercent ?? 100) < ($1.usage?.fiveHourPercent ?? 100) }
+    let suggestion = savedProfiles
+      .filter { !$0.signInExpired && ($0.usage?.tightestPercent ?? 100) < Double(settings.alertThreshold) }
+      .min { ($0.usage?.tightestPercent ?? 100) < ($1.usage?.tightestPercent ?? 100) }
     var body = "Resets at \(usage.fiveHourResetClock)."
     var info: [String: String] = [:]
-    if let suggestion, let left = suggestion.usage.map({ Int(100 - $0.fiveHourPercent) }) {
+    if let suggestion, let left = suggestion.usage.map({ Int(100 - $0.tightestPercent) }) {
       body += " \(suggestion.label) has \(left)% left."
       info["profileID"] = suggestion.id.uuidString
     }

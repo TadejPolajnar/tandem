@@ -4,10 +4,10 @@ struct AccountSwitcher {
   var store: ClaudeCodeStore
   var vault: VaultKeychain
 
-  func saveLiveSignIn(into profile: AccountProfile) async throws -> AccountProfile {
+  func saveLiveSignIn(into profile: AccountProfile, retryRefused: Bool) async throws -> AccountProfile {
     let live = try await store.readLiveSignIn()
     guard profile.matches(live.identity) else { return profile }
-    try vault.store(live.credential, for: profile.id)
+    try vault.store(live.credential, for: profile.id, retryRefused: retryRefused)
     var updated = profile
     updated.oauthAccount = live.identity.oauthAccount
     updated.plan = live.credential.planName
