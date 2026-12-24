@@ -7,6 +7,16 @@ struct UsageSnapshot: Codable, Equatable {
   var weeklyResetsAt: Date?
   var fetchedAt: Date
 
+  var tightestPercent: Double { max(fiveHourPercent, weeklyPercent) }
+  var tightestText: String {
+    let window = weeklyPercent >= fiveHourPercent ? "weekly" : "5-hour"
+    return "\(Int(tightestPercent))% \(window)"
+  }
+
+  var summaryText: String {
+    "5-hour: \(Int(fiveHourPercent))% · \(fiveHourResetText)\nWeekly: \(Int(weeklyPercent))% · \(weeklyResetText)"
+  }
+
   var fiveHourResetText: String {
     guard let resetsAt = fiveHourResetsAt else { return "not started" }
     let remaining = resetsAt.timeIntervalSinceNow

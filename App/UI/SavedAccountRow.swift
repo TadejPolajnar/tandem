@@ -50,13 +50,14 @@ struct SavedAccountRow: View {
       }
       Spacer(minLength: 8)
       VStack(alignment: .trailing, spacing: 4) {
-        Text(profile.usage.map { "\(Int($0.fiveHourPercent))% used" } ?? "—")
+        Text(profile.usage?.tightestText ?? "—")
           .font(.system(size: 11))
           .foregroundStyle(.secondary)
           .monospacedDigit()
-        UsageBar(percent: profile.usage?.fiveHourPercent ?? 0, height: 4)
+        UsageBar(percent: profile.usage?.tightestPercent ?? 0, height: 4)
           .frame(width: 48)
       }
+      .help(profile.usage?.summaryText ?? "Usage not loaded yet")
       Text(profile.shortcutText ?? "")
         .font(.system(size: 11, design: .monospaced))
         .foregroundStyle(.secondary)
