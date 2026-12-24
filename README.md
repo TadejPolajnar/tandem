@@ -32,6 +32,16 @@ The app is in `~/Library/Developer/Xcode/DerivedData/Tandem-*/Build/Products/Rel
 Copy `Tandem.app` to `/Applications` and open it. It lives in the menu bar
 only. The project also opens in [Bitrig](https://bitrig.app).
 
+macOS ties Keychain access to the app's signature. The default build has an
+ad-hoc signature that changes with every build, so macOS asks for your
+Keychain password again after an update. Click **Always Allow**. To stop
+this, sign with your own certificate. Add these settings to the
+`xcodebuild` command:
+
+```bash
+CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Development" DEVELOPMENT_TEAM=<your team ID>
+```
+
 Needs macOS 14 or later and Claude Code signed in with a Claude
 subscription. API-key, Bedrock and Vertex setups are not supported.
 
@@ -42,13 +52,12 @@ subscription. API-key, Bedrock and Vertex setups are not supported.
 2. Click **Add account…** to sign in to the next one. Tandem runs
    `claude auth login`, waits for the browser, then restores the account you
    had before, or makes the new one active. Your choice.
-3. Click a saved account to switch. The first switch asks for Keychain
-   access to the "Claude Code-credentials" item. Click **Always Allow**.
+3. Click a saved account to switch.
 
 ## What you get
 
-- **Switching without a browser.** Each account's tokens live in Tandem's
-  own Keychain items. A switch backs up `~/.claude.json`, writes the
+- **Switching without a browser.** The tokens of all accounts live in one
+  Keychain item that Tandem owns. A switch backs up `~/.claude.json`, writes the
   Keychain entry, changes only the `oauthAccount` key, reads both back and
   rolls back if either does not match. Undo is one click.
 - **Running sessions stay safe.** Tandem counts running `claude`
